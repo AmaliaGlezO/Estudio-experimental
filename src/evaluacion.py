@@ -19,12 +19,12 @@ from sklearn.metrics import (
 )
 
 try:
-    from .config import FIGURES_DIR, OUTPUTS_DIR, SEED, calcular_sha256
+    from .config import C_FINAL, MODELO_FINAL, UMBRAL_FINAL, FIGURES_DIR, OUTPUTS_DIR, SEED, calcular_sha256
     from .diagnostico_y_umbral import costo_operacional
     from .experimentos import cargar_y_particionar, registrar_experimento
     from .pipeline import obtener_modelos
 except ImportError:
-    from config import FIGURES_DIR, OUTPUTS_DIR, SEED, calcular_sha256
+    from config import C_FINAL, MODELO_FINAL, UMBRAL_FINAL, FIGURES_DIR, OUTPUTS_DIR, SEED, calcular_sha256
     from diagnostico_y_umbral import costo_operacional
     from experimentos import cargar_y_particionar, registrar_experimento
     from pipeline import obtener_modelos
@@ -80,7 +80,7 @@ def guardar_figuras(y_test, y_prob, y_pred, umbral: float, out_dir=FIGURES_DIR) 
     PrecisionRecallDisplay.from_predictions(
         y_test,
         y_prob,
-        name="logreg_winsor",
+        name=MODELO_FINAL,
         ax=ax,
     )
     ax.set_title("Curva Precision-Recall (Test)")
@@ -93,7 +93,7 @@ def guardar_figuras(y_test, y_prob, y_pred, umbral: float, out_dir=FIGURES_DIR) 
     RocCurveDisplay.from_predictions(
         y_test,
         y_prob,
-        name="logreg_winsor",
+        name=MODELO_FINAL,
         ax=ax,
     )
     ax.plot([0, 1], [0, 1], linestyle="--", color="gray")
@@ -157,7 +157,7 @@ def evaluar_por_subgrupo_type(X_test: pd.DataFrame, y_test: pd.Series,
     return filas
 
 
-def correr_evaluacion_final(nombre_modelo: str = "logreg_winsor", umbral: float = 0.660):
+def correr_evaluacion_final(nombre_modelo: str = MODELO_FINAL, umbral: float = UMBRAL_FINAL):
     X_train, X_test, y_train, y_test = cargar_y_particionar()
     modelo_final = clone(obtener_modelos()[nombre_modelo])
     modelo_final.fit(X_train, y_train)
@@ -189,7 +189,9 @@ def correr_evaluacion_final(nombre_modelo: str = "logreg_winsor", umbral: float 
             "seed": SEED,
             "bloque": "evaluacion_final_unica_test",
             "modelo": nombre_modelo,
+            "C_final": C_FINAL,
             "umbral": float(umbral),
+            "umbral_origen": "ajustado con X_train mediante costo FN=20/FP=1",
             "metricas_globales_test": res_global,
             "metricas_subgrupos_type": subgrupos,
             "figuras": rutas_figuras,
@@ -198,4 +200,4 @@ def correr_evaluacion_final(nombre_modelo: str = "logreg_winsor", umbral: float 
 
 
 if __name__ == "__main__":
-    correr_evaluacion_final(nombre_modelo="logreg_winsor", umbral=0.660)
+    correr_evaluacion_final(nombre_modelo=MODELO_FINAL, umbral=UMBRAL_FINAL)

@@ -38,6 +38,15 @@ NUM_COLS = (
 CAT_COLS = ("Type",)
 
 
+# Modelo final seleccionado y criterio de selección.
+# Se eligió logreg_sin_winsor porque obtuvo mayor PR-AUC en los mismos 5 pliegues:
+# 0.4422 frente a 0.3258 para la variante winsorizada (p=0.0038).
+MODELO_FINAL = "logreg_sin_winsor"
+CRITERIO_MODELO_FINAL = "mayor PR-AUC media en validación cruzada estratificada"
+UMBRAL_FINAL = 0.650  # Congelado con costo FN=20/FP=1 usando solo X_train.
+C_FINAL = 0.1          # Mejor C por PR-AUC en GridSearchCV de X_train.
+
+
 def calcular_sha256(filepath: Path = DATA_PATH) -> str:
     """Calcula el SHA-256 por bloques y falla claramente si el archivo no existe."""
     filepath = Path(filepath)

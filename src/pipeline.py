@@ -10,10 +10,10 @@ from sklearn.preprocessing import OneHotEncoder, RobustScaler
 
 try:
     # Ejecución como paquete: python -m src.pipelyne
-    from .config import CAT_COLS, NUM_COLS, SEED
+    from .config import C_FINAL, CAT_COLS, NUM_COLS, SEED
 except ImportError:
     # Ejecución directa de módulos dentro de src.
-    from config import CAT_COLS, NUM_COLS, SEED
+    from config import C_FINAL, CAT_COLS, NUM_COLS, SEED
 
 
 class IQRWinsorizer(BaseEstimator, TransformerMixin):
@@ -83,6 +83,7 @@ def obtener_modelos() -> dict[str, Pipeline | DummyClassifier]:
         "logreg_winsor": Pipeline([
             ("prep", construir_preprocesador(usar_winsor=True)),
             ("clf", LogisticRegression(
+                C=C_FINAL,
                 class_weight="balanced",
                 max_iter=1000,
                 random_state=SEED,
@@ -91,6 +92,7 @@ def obtener_modelos() -> dict[str, Pipeline | DummyClassifier]:
         "logreg_sin_winsor": Pipeline([
             ("prep", construir_preprocesador(usar_winsor=False)),
             ("clf", LogisticRegression(
+                C=C_FINAL,
                 class_weight="balanced",
                 max_iter=1000,
                 random_state=SEED,
