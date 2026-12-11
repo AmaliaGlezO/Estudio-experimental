@@ -2,6 +2,7 @@ import datetime
 import json
 import platform
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import sklearn
@@ -19,6 +20,7 @@ try:
         COLS_EXCLUIR,
         CV_FOLDS,
         DATA_PATH,
+        FIGURES_DIR,
         LOG_PATH,
         OUTPUTS_DIR,
         SEED,
@@ -32,6 +34,7 @@ except ImportError:
         COLS_EXCLUIR,
         CV_FOLDS,
         DATA_PATH,
+        FIGURES_DIR,
         LOG_PATH,
         OUTPUTS_DIR,
         SEED,
@@ -138,9 +141,16 @@ def correr_validacion_cruzada():
         for metrica, valores in metricas_por_pliegue.items():
             media = float(np.mean(valores))
             desviacion = float(np.std(valores, ddof=1))
+            minimo = float(np.min(valores))
+            maximo = float(np.max(valores))
             resumen[f"{metrica}_media"] = media
             resumen[f"{metrica}_desviacion"] = desviacion
-            print(f"  {metrica}: {media:.4f} ± {desviacion:.4f}")
+            resumen[f"{metrica}_min"] = minimo
+            resumen[f"{metrica}_max"] = maximo
+            print(
+                f"  {metrica}: media={media:.4f} | std={desviacion:.4f} | "
+                f"min={minimo:.4f} | max={maximo:.4f} | pliegues={valores}"
+            )
 
         registrar_experimento({
             "tipo": "validacion_cruzada_por_pliegue",
@@ -164,6 +174,64 @@ def correr_validacion_cruzada():
             "metricas_por_pliegue": metricas_por_pliegue,
             "resumen": resumen,
         })
+
+        # Guardar figura boxplot por pliegue
+        plt.figure(figsize=(10, 6))
+        plt.boxplot([valores for valores in metricas_por_pliegue.values()],
+                    labels=[f"{metrica}" for metrica in scoring.keys()])
+        plt.title(f"Distribución de métricas por pliegue - {nombre}")
+        plt.ylabel("Valor de la métrica")
+        plt.xlabel("Métricas")
+        plt.grid(axis='y')
+        plt.savefig(OUTPUTS_DIR / f"boxplot_metricas_{nombre}.png")
+        plt.close()
+
+    resumen_comparativo = pd.DataFrame([
+        {
+            "modelo": nombre,
+            **{
+                f"{metrica}_{estadistico}": (
+                    float(np.mean(resultados_cv[nombre][f"test_{metrica}"]))
+                    if estadistico == "media"
+                    else float(np.std(resultados_cv[nombre][f"test_{metrica}"], ddof=1))
+                    if estadistico == "std"
+                    else float(np.min(resultados_cv[nombre][f"test_{metrica}"]))
+                    if estadistico == "min"
+                    else float(np.max(resultados_cv[nombre][f"test_{metrica}"]))
+                )
+                for metrica in scoring
+                for estadistico in ("media", "std", "min", "max")
+            },
+        }
+        for nombre in resultados_cv
+    ])
+    print("\nComparación sobre los mismos pliegues:")
+    print(resumen_comparativo.to_string(index=False))
+
+    FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    etiquetas = list(resultados_cv)
+    datos_pr_auc = [resultados_cv[nombre]["test_pr_auc"] for nombre in etiquetas]
+    ax.boxplot(datos_pr_auc, labels=etiquetas, showmeans=True)
+    ax.set_ylabel("PR-AUC por pliegue")
+    ax.set_title("Comparación de modelos — validación cruzada estratificada")
+    ax.grid(axis="y", alpha=0.25)
+    fig.tight_layout()
+    ruta_boxplot = FIGURES_DIR / "comparacion_modelos_pr_auc.png"
+    fig.savefig(ruta_boxplot, dpi=150)
+    plt.close(fig)
+    print("Boxplot guardado:", ruta_boxplot)
+
+    registrar_experimento({
+        "tipo": "comparacion_modelos_cv",
+        "fecha": datetime.datetime.now().isoformat(timespec="seconds"),
+        "datos_sha256": sha256_datos,
+        "seed": SEED,
+        "cv_folds": CV_FOLDS,
+        "metricas": list(scoring),
+        "resultados": resumen_comparativo.to_dict(orient="records"),
+        "figura": str(ruta_boxplot),
+    })
 
     nombres_registrados = set(resultados_cv)
     if {"logreg_winsor", "logreg_sin_winsor"}.issubset(nombres_registrados):

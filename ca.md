@@ -145,3 +145,28 @@ Antes de entregar, evita duplicar resultados antiguos en experimentos.jsonl. Con
 7. Completar el informe en máximo cinco páginas.
 8. Verificar que el README permite reproducir todas las ejecuciones.
 
+
+
+Se implementó la comparación con variabilidad:
+
+- Media, desviación estándar, mínimo y máximo.
+- Valores individuales por los cinco pliegues.
+- Boxplot guardado en comparacion_modelos_pr_auc.png.
+- Comparación del baseline, regresión con winsorización y regresión sin winsorización.
+
+Resultados principales:
+
+| Modelo | PR-AUC | ROC-AUC | Recall | Precision | F1 |
+|---|---:|---:|---:|---:|---:|
+| Baseline trivial | `0.0339 ± 0.0003` | `0.5000 ± 0.0000` | `0.0000` | `0.0000` | `0.0000` |
+| Logística winsorizada | `0.3372 ± 0.0393` | `0.8107 ± 0.0204` | `0.7345 ± 0.0537` | `0.0962 ± 0.0043` | `0.1701 ± 0.0079` |
+| Logística sin winsorizar | `0.4487 ± 0.0266` | `0.8960 ± 0.0190` | `0.7934 ± 0.0900` | `0.1363 ± 0.0093` | `0.2325 ± 0.0174` |
+
+La comparación pareada mostró que sin winsorización tuvo mayor PR-AUC:
+
+- Diferencia: `-0.1114`
+- Prueba corregida: `p = 0.0084`
+- Intervalo 95%: `[-0.1753, -0.0475]`
+
+Esto confirma que la ventaja no debe interpretarse solamente por promedios. El mejor desempeño interno puede ser optimista porque seleccionó `C`, modelo y umbral usando validación. La prueba final debe evaluar únicamente la configuración ya congelada y describir el potencial descenso como variabilidad muestral o limitación de generalización.
+

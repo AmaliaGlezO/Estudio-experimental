@@ -110,6 +110,10 @@ El modelo se seleccionará según criterios establecidos antes de mirar el conju
 
 Los resultados se reportarán como media ± desviación estándar en validación y como única evaluación final en prueba. No se interpretarán los coeficientes como relaciones causales.
 
+Se conservarán también Recall y F1 por pliegue. Para cada modelo se reportarán media, desviación estándar, mínimo y máximo de PR-AUC, ROC-AUC, Recall, Precision y F1. La comparación se realizará mediante boxplots y tablas sobre las mismas particiones estratificadas.
+
+La selección de modelos, hiperparámetros y umbrales puede optimizarse en validación. Ese rendimiento puede ser optimista respecto al conjunto externo porque la configuración se ajustó a los datos de entrenamiento y validación. El conjunto de prueba solo evalúa una vez la configuración ya congelada. Ambos resultados se interpretan conjuntamente y con su variabilidad: la validación estima estabilidad interna; la prueba estima transferencia a casos nuevos dentro del alcance del estudio.
+
 ## 7. Exploración y validación de datos
 
 El notebook `notebooks/01_exploracion_validacion_datos.ipynb` contiene la auditoría previa al modelado:
