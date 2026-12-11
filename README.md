@@ -148,11 +148,39 @@ El repositorio debe registrar:
 * Estudio de sensibilidad a atípicos y semillas.
 * Resultado final único sobre el conjunto de prueba.
 
-## 9. Conclusión metodológica
+## 9. Límites concretos y ciclo de vida del modelo
 
-El diseño permite medir si existe una mejora real respecto al baseline y reduce el riesgo de fuga de datos, sesgo optimista y sobreajuste a una sola partición. Las conclusiones se limitarán al conjunto AI4I 2020 y al esquema experimental definido, sin interpretación causal ni generalización automática a otros entornos industriales.
+### Limitaciones específicas
 
-## 10. Estructura del Repositorio
+La limitación operativa principal es la baja precisión del modelo: con el modelo final `logreg_sin_winsor`, el umbral congelado `0.650` y el conjunto de prueba obtuvo precisión `0.2277`. Esto significa que 173 de las 224 alertas positivas fueron falsas alarmas. El exceso de falsas alarmas puede producir fatiga de alarmas, revisiones innecesarias y pérdida de confianza en el sistema. El efecto no fue uniforme: `Type = L` obtuvo precisión `0.1830` y produjo 125 falsos positivos, frente a `0.3585` en `Type = M` y `0.2222` en `Type = H`.
+
+También existe una limitación de contexto y evaluación. AI4I 2020 no contiene una dimensión temporal real ni un historial longitudinal identificado por máquina. Por ello, no se ha demostrado desempeño bajo seguimiento continuo, degradación progresiva, mantenimiento, cambios de lote ni operación en otras plantas o tipos de equipo.
+
+### Qué ocurriría con el tiempo
+
+Sin una vigilancia posterior, la distribución de las variables podría alejarse de la utilizada durante el entrenamiento. Cambios en temperatura ambiente, velocidades, torque, desgaste de herramienta, procesos de mantenimiento o proporción de fallas pueden producir *data drift*. Además, puede cambiar la relación entre sensores y fallas debido a modificaciones de maquinaria o procedimientos, generando *concept drift*.
+
+En ambos escenarios pueden reducirse el recall y la precisión. Los pesos lineales y el umbral `0.650`, optimizado con costo relativo `FN=20` y `FP=1`, podrían quedar descalibrados: un desplazamiento puede aumentar falsas alarmas o, si el modelo se vuelve conservador, aumentar fallas no detectadas.
+
+### Vigilancia y mantenimiento
+
+Después del despliegue conviene monitorear:
+
+* Desplazamientos en las distribuciones de `Type`, temperatura del aire, temperatura del proceso, velocidad, torque y desgaste.
+* Tasa de alertas emitidas y proporción de fallas confirmadas.
+* Evolución real de Precision, Recall, F1, PR-AUC y costo operativo.
+* Diferencias entre `Type = L`, `M` y `H`.
+* Número de fallas no detectadas y tiempo entre alerta y diagnóstico.
+
+La recalibración del umbral debe justificarse con datos recientes y confirmados, sin usar fallas futuras ni evaluar el umbral repetidamente sobre el mismo conjunto de despliegue hasta alcanzar un resultado deseado. El reentrenamiento controlado deberá activarse ante deriva significativa de entrada, caída sostenida de métricas operativas o cambios del proceso. Antes de desplegar una nueva versión conviene usar una partición temporal o nueva validación externa, no modificar el modelo basándose solo en el conjunto de prueba ya observado.
+
+No se ha demostrado seguimiento temporal continuo, extrapolación a otras plantas ni causalidad entre variables operativas y fallas. El modelo ofrece una estimación predictiva limitada al dominio representado por AI4I 2020.
+
+## 10. Conclusión metodológica
+
+El diseño permite medir si existe una mejora real respecto al baseline y reduce el riesgo de fuga de datos, sesgo optimista y sobreajuste a una sola partición. Las conclusiones se limitarán al conjunto AI4I 2020 y el esquema experimental definido, sin interpretación causal ni generalización automática a otros entornos industriales.
+
+## 11. Estructura del Repositorio
 
 ```text
 .

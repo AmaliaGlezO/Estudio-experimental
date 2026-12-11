@@ -1,209 +1,120 @@
-Aquí tienes la **plantilla estructural y metodológica detallada** para tu **Informe Final (máx. 5 páginas)** y el **Repositorio Reproducible**, diseñada para integrar todo el ciclo del proyecto (`CP4` + `C7` + `CP5`) sin redactar el texto definitivo, pero dejándote cada sección, orden exacto, ubicación de figuras/tablas y todos los parámetros de justificación listos para rellenar.
+# Informe Final — Predicción experimental de fallas industriales con AI4I 2020
 
----
+**Autor/a:** AmaliaGlezO  
+**Asignatura:** Inteligencia Artificial — Proyecto 2  
+**Fecha:** 11 de diciembre de 2026  
+**Repositorio:** Estudio-experimental  
+**Dataset y trazabilidad:** `data/ai4i2020.csv`; SHA-256 `dc6630cd9b1f0f853922fad78a1b6436570d3f1ec863f1dd5c4340ac56bc8a8e`
 
-# PLANTILLA DEL INFORME FINAL (MÁX. 5 PÁGINAS)
+## 1. Problema, pregunta experimental y alcance
 
-**Distribución sugerida de espacio para no pasarte de las 5 páginas:**
+Cada registro del conjunto AI4I 2020 describe las condiciones operativas de una máquina y contiene una etiqueta binaria `Machine failure`. Se utiliza como unidad de análisis una observación individual: `0` indica ausencia de falla y `1`, presencia de falla. Los predictores seleccionados son `Type`, `Air temperature [K]`, `Process temperature [K]`, `Rotational speed [rpm]`, `Torque [Nm]` y `Tool wear [min]`.
 
-* **Página 1:** Encabezado + Sección 1 (Problema, pregunta y alcance) + Sección 2 (Datos, trazabilidad y prevención de fuga).
-* **Página 2:** Sección 3 (Protocolo experimental, *baselines* y selección de métrica/umbral) + Tabla 1 (Comparación en validación cruzada).
-* **Página 3:** Sección 4 (Diagnósticos del modelo, ajuste dentro de validación y ablaciones) + Figura 1 (Curva de aprendizaje).
-* **Página 4:** Sección 5 (Evaluación final única en prueba y análisis por subgrupos) + Figura 2 (Matriz de confusión + Curva PR/ROC) + Tabla 2 (Desglose por `Type`).
-* **Página 5:** Sección 6 (Límites, ciclo de vida y respuesta final a la pregunta) + Sección 7 (Trazabilidad del repositorio).
+**Pregunta experimental:** ¿Puede un modelo de clasificación superar a una estrategia trivial al detectar máquinas que presenten `Machine failure = 1`, utilizando `Type` y las variables operativas?
 
----
+Se excluyeron `UDI` y `Product ID` por ser identificadores; `TWF`, `HDF`, `PWF`, `OSF` y `RNF` también se excluyeron porque representan modos específicos de falla asociados al resultado y provocarían fuga de información. El análisis se limita a una clasificación predictiva dentro de la distribución representada por AI4I 2020. No se demuestra causalidad ni se garantiza generalización automática a otras plantas o máquinas.
 
-## Encabezado (compacto, máx. 6–8 líneas)
+## 2. Datos, calidad y prevención de fuga
 
-* **Título del proyecto:** [Descriptivo, específico al dataset `AI4I 2020` y a la tarea de clasificación binaria].
-* **Autor(a) / Asignatura / Fecha / Enlace o identificador del repositorio reproducible:** [URL/ruta + hash SHA-256 del dataset `data/ai4i2020.csv`].
+El conjunto contiene 10,000 filas y 14 columnas. Hay 9,661 casos normales y 339 fallas, por lo que la clase positiva representa el 3.39% del conjunto. No se observaron valores nulos ni duplicados exactos. Las variables tienen tipos coherentes y se verificaron rangos físicos básicos, espacios categóricos e infinitos. Como no existen valores ausentes reales, no se pudo clasificar empíricamente el mecanismo MCAR, MAR o MNAR; la imputación se implementó como estrategia preventiva dentro del pipeline.
 
----
+Antes del modelado se realizó una partición estratificada de 80%/20%: 8,000 registros para entrenamiento y 2,000 reservados para prueba. Se conservaron 68 fallas en prueba. La semilla fue `SEED = 42` y la validación interna fue `StratifiedKFold(n_splits=5, shuffle=True)`. Todos los ajustes se realizaron dentro de cada partición de entrenamiento:
 
-## 1. Planteamiento del problema, pregunta experimental y alcance
+- mediana e indicador de ausencia para variables numéricas;
+- categoría `Missing` y one-hot encoding para `Type`;
+- winsorización IQR como variante comparada, calculada por pliegue;
+- `RobustScaler` para reducir la influencia de la escala de las variables.
 
-* **1.1. Contexto operativo y unidad de análisis:**
-* *Parámetros a justificar:* Qué representa cada fila (`1` registro operativo de máquina/herramienta), cuál es la variable objetivo (`Machine failure` $\in \{0, 1\}$), qué variables de entrada se usan (`Air temperature [K]`, `Process temperature [K]`, `Rotational speed [rpm]`, `Torque [Nm]`, `Tool wear [min]`, `Type`) y por qué se excluyen identificadores (`UDI`, `Product ID`) y modos de falla específicos (`TWF`, `HDF`, `PWF`, `OSF`, `RNF`).
+El conjunto de prueba no intervino en la selección de columnas, imputadores, codificadores, escaladores, límites IQR, regularización, modelo o umbral.
 
+## 3. Diseño experimental y selección
 
-* **1.2. Pregunta experimental acotada:**
-* *Parámetros a justificar:* Formulación verificable (no causal ni genérica) que compare un modelo entrenado sobre variables operativas y `Type` frente a una estrategia trivial bajo un esquema de partición estratificado y métricas acordes al desbalance (~`3.4%`).
+Como referencia trivial se utilizó `DummyClassifier(strategy="most_frequent")`. Siempre predice ausencia de falla y cuantifica el piso mínimo que no aprende patrones. Como baseline aprendible se empleó regresión logística con `class_weight="balanced"`, `max_iter=1000` y semilla 42. Se compararon variantes con y sin winsorización IQR sobre los mismos cinco pliegues.
 
+La métrica principal fue PR-AUC, apropiada para una clase positiva minoritaria. Se reportaron ROC-AUC, recall, precisión y F1 como métricas complementarias. Accuracy no se utilizó como criterio principal porque un modelo trivial alcanzaría aproximadamente 96.61% sin detectar ninguna falla.
 
-* **1.3. Alcance explícito (qué sí y qué no abarca):**
-* *Parámetros a justificar:* Naturaleza descriptiva/predictiva dentro de `AI4I 2020` bajo el protocolo definido; ausencia de estructura temporal o agrupamiento por máquina; no inferencia causal ni extrapolación automática a otras plantas.
+La regularización `C` se eligió mediante `GridSearchCV` con `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)` sobre los 8,000 registros de entrenamiento, antes de ver `X_test`. Para cada candidato se calculó PR-AUC en los cinco pliegues; `C=0.1` obtuvo la mayor media (`0.4487`) y fue utilizado en el modelo final.
 
+El umbral se ajustó dentro del mismo conjunto de entrenamiento mediante validación estratificada. Para cada pliegue externo se calcularon las predicciones fuera de muestra y el costo de clasificación como `20 × FN + 1 × FP`. El umbral `0.500` obtuvo costo medio por pliegue `495.8`, mientras que el umbral optimizado `0.650` obtuvo `490.6`, una reducción promedio de `5.2` unidades por pliegue. También cambió el recall de `0.7934` a `0.7453`, la precisión de `0.1363` a `0.1600` y el F1 de `0.2325` a `0.2628`. La disminución del recall se considera aceptable si el costo relativo asigna mayor importancia a reducir el tipo de error representado por un falso negativo. La configuración final fue congelada antes de consultar el conjunto de prueba.
 
+| Modelo | PR-AUC | ROC-AUC | Recall | Precision | F1 |
+|---|---:|---:|---:|---:|---:|
+| DummyClassifier | 0.0339 ± 0.0003; [0.0338, 0.0344] | 0.5000 ± 0.0000 | 0.0000 | 0.0000 | 0.0000 |
+| Regresión con winsorización | 0.3372 ± 0.0393; [0.2926, 0.3802] | 0.8107 ± 0.0204 | 0.7345 ± 0.0537 | 0.0962 ± 0.0043 | 0.1701 ± 0.0079 |
+| Regresión sin winsorización | 0.4487 ± 0.0266; [0.4153, 0.4853] | 0.8960 ± 0.0190 | 0.7934 ± 0.0900 | 0.1363 ± 0.0093 | 0.2325 ± 0.0174 |
 
----
+*Tabla 1. Comparación en validación cruzada estratificada de cinco pliegues. Se presenta media ± desviación estándar; PR-AUC también incluye mínimo y máximo.*
 
-## 2. Datos, trazabilidad y prevención de fuga de información
+**Comparación de variabilidad entre modelos**
 
-* **2.1. Resumen e integridad del conjunto de datos (`AI4I 2020`):**
-* *Parámetros a justificar:* Dimensiones (`10,000` filas, `14` columnas originales), huella **SHA-256** del archivo crudo, tasa base de fallas (`339` positivas = `3.39%` frente a `9,661` negativas = `96.61%`), verificación de nulos, duplicados y rangos físicos plausibles.
+![Comparación de PR-AUC por modelo](outputs/figuras/comparacion_modelos_pr_auc.png)
 
+La comparación pareada de winsorización indicó diferencia media de PR-AUC de `-0.1114` a favor de la variante sin winsorización. Esta diferencia es coherente con el significado físico de varias variables. En mantenimiento predictivo, valores elevados de torque o velocidad rotacional y acumulación de desgaste pueden representar sobrecarga o aproximación a una condición crítica, no necesariamente errores de medición. Al recortar estos extremos mediante IQR, la variante winsorizada reduce parte de la separación asociada a esos estados y disminuye la capacidad de la regresión lineal para distinguir fallas; conservar los valores permite que los coeficientes aprendan la asociación entre niveles extremos y `Machine failure`. No se eliminan los extremos del conjunto: los resultados sugieren que, en este dominio, deben interpretarse como señales potenciales y no como ruido automático.
 
-* **2.2. Tratamiento de variables y encapsulamiento sin fuga (`Pipeline`):**
-* *Parámetros a justificar:* Por qué cada transformación (`SimpleImputer` con indicador de ausencia, `OneHotEncoder(handle_unknown="ignore")` para `Type`, winsorización IQR o no, y `RobustScaler`) se ajusta **únicamente** dentro de cada partición de entrenamiento (`fit` en train, `transform` en validación/prueba) para impedir fuga de estadísticas.
+## 4. Diagnósticos y ajuste dentro de validación
 
+La prueba de permutación arrojó PR-AUC real `0.4487`, frente a una distribución nula máxima `0.0522` y media `0.0377`, con `p = 0.0099`. Esto indica que el modelo aprende señal por encima del azar con alta confianza estadística.
 
+La curva de aprendizaje mostró PR-AUC de validación creciente desde `0.3946` en 960 observaciones hasta `0.4487` en 6,400. Entrenamiento y validación convergen aproximadamente alrededor de `0.45`, con una brecha pequeña al mayor tamaño. El patrón sugiere limitada ganancia adicional por simples cambios de tamaño y una posible limitación de frontera lineal, más que sobreajuste severo.
 
----
+**Figura 1. Curva de aprendizaje PR-AUC**
 
-## 3. Protocolo experimental, *baselines* y criterio de evaluación
+![Curva de aprendizaje PR-AUC](outputs/figuras/curva_aprendizaje.png)
 
-* **3.1. Esquema de partición y control de aleatoriedad:**
-* *Parámetros a justificar:* Semilla fija (`SEED = 42`), partición inicial estratificada `80%` entrenamiento (`8,000` filas) / `20%` prueba (`2,000` filas) bloqueada hasta el final; validación cruzada estratificada (`StratifiedKFold`, `k = 5`) sobre los `8,000` registros de entrenamiento para evaluación interna y comparación pareada.
+La curva muestra convergencia moderada entre entrenamiento y validación.
 
+En validación, el umbral `0.500` obtuvo recall `0.7934`, precisión `0.1363`, F1 `0.2325` y costo medio por pliegue `495.8`. El umbral optimizado `0.650` obtuvo recall `0.7453`, precisión `0.1600`, F1 `0.2628` y costo medio `490.6`. Aunque disminuye el recall, mejora el equilibrio entre precisión y costo. La configuración final fue congelada antes de consultar el conjunto de prueba.
 
-* **3.2. Justificación de métricas y costo del error:**
-* *Parámetros a justificar:* Por qué se descarta *accuracy* como métrica principal (un clasificador trivial alcanza `~96.61%` sin detectar fallas); elección de **PR-AUC** como métrica principal de ranking bajo desbalance extremo, acompañada de `Recall`, `Precision`, `F1` y `ROC-AUC`; justificación de la asimetría de costos (`costo_FN = 20` vs. `costo_FP = 1`).
+## 5. Evaluación final en prueba y subgrupos
 
+Se realizó una evaluación única sobre las 2,000 observaciones reservadas. El modelo final fue `logreg_sin_winsor`, con `C = 0.1` y umbral `0.650`. Los resultados fueron:
 
-* **3.3. Modelos de referencia (*baselines*) y candidatos:**
-* *Parámetros a justificar:*
-1. *Baseline trivial:* `DummyClassifier(strategy="most_frequent")` (demuestra el piso de desempeño: `Recall = 0`, `PR-AUC ≈ 0.0339`).
-2. *Baseline lineal interpretable:* `LogisticRegression(class_weight="balanced", max_iter=1000, random_state=42)` (evaluando tanto la variante con winsorización IQR como sin winsorización sobre los **mismos pliegues**).
+- PR-AUC: `0.3828`.
+- ROC-AUC: `0.9061`.
+- Recall: `0.7500`.
+- Precision: `0.2277`.
+- F1: `0.3493`.
+- Costo operacional: `513.0`.
+- Matriz de confusión: TN `1,759`, FP `173`, FN `17`, TP `51`.
 
+El modelo detectó 51 de las 68 fallas reales y dejó 17 fallas sin detectar. Sin embargo, 173 de las 224 alertas positivas fueron falsas. Por ello, el desempeño mejora sustancialmente al baseline, pero no puede considerarse de alta precisión.
 
+| Type | n | Fallas reales | PR-AUC | ROC-AUC | Recall | Precision | F1 | TP / FN / FP |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| H | 214 | 5 | 0.5230 | 0.9627 | 0.8000 | 0.2222 | 0.3478 | 4 / 1 / 14 |
+| L | 1,170 | 38 | 0.3109 | 0.8946 | 0.7368 | 0.1830 | 0.2932 | 28 / 10 / 125 |
+| M | 616 | 25 | 0.5816 | 0.9143 | 0.7600 | 0.3585 | 0.4872 | 19 / 6 / 34 |
 
+*Tabla 2. Desempeño por subgrupo `Type` en prueba.*
 
+Las métricas agregadas ocultan heterogeneidad. El subgrupo `M` obtuvo la mejor PR-AUC y precisión, mientras que `L` concentró la mayor cantidad de falsas alarmas. El subgrupo `H` contiene solamente cinco fallas reales, por lo que sus resultados tienen mayor incertidumbre.
 
-> **[INSERTAR TABLA 1: Comparación en Validación Cruzada Estratificada (`n = 8,000`, 5 pliegues)]**
-> * *Columnas obligatorias:* Modelo / Variante | `PR-AUC` (media ± std, min–max) | `Recall` (media ± std) | `Precision` (media ± std) | `F1` (media ± std) | `ROC-AUC` (media ± std).
-> * *Nota al pie de tabla:* Incluir el resultado de la comparación pareada (`t` corregida de Nadeau-Bengio / intervalo de confianza al 95%) entre variantes para justificar el efecto de la winsorización IQR.
-> 
-> 
+**Figura 2. Evaluación final en prueba**
 
----
+**Matriz de confusión**
 
-## 4. Diagnósticos del modelo, ajuste en validación y selección cerrada
+![Matriz de confusión](outputs/figuras/matriz_confusion_test.png)
 
-* **4.1. Verificación de aprendizaje real (Prueba de permutación):**
-* *Parámetros a justificar:* Resultado de `permutation_test_score` (`100` permutaciones, `PR-AUC` real vs. distribución nula media/máxima y `p-valor = 0.0099`), demostrando que el modelo captura señal real por encima del azar.
+**Curva Precision-Recall**
 
+![Curva Precision-Recall](outputs/figuras/curva_precision_recall_test.png)
 
-* **4.2. Comportamiento con el tamaño de muestra (Curva de aprendizaje):**
-* *Parámetros a justificar:* Evolución de `PR-AUC` en entrenamiento y validación desde `n = 960` hasta `n = 6,400`, diagnóstico de sesgo vs. varianza (brecha pequeña entre train y val alrededor de `~0.32`, indicando limitación de frontera lineal más que sobreajuste).
+**Curva ROC**
 
+![Curva ROC](outputs/figuras/curva_roc_test.png)
 
+## 6. Límites, ciclo de vida y conclusión
 
-> **[INSERTAR FIGURA 1: Curva de aprendizaje (`learning_curve` en PR-AUC, `n = 960` a `6,400`)]**
-> * *Qué debe mostrar la foto:* Curva de entrenamiento y curva de validación con bandas de desviación estándar (`± 1 std`).
-> * *Pie de figura:* Explicar brevemente la convergencia de ambas curvas y qué implica sobre la capacidad del modelo lineal.
-> 
-> 
+La limitación principal es operativa: la precisión final fue 22.77%, por lo que cerca del 77.23% de las alertas fueron falsas alarmas. Esto podría generar fatiga de alarmas y revisiones innecesarias, especialmente en `Type=L`. Además, la regresión logística puede no representar interacciones no lineales complejas entre torque, velocidad, temperaturas y desgaste.
 
-* **4.3. Ajuste de umbral dentro de validación (sin tocar prueba):**
-* *Parámetros a justificar:* Comparación en validación interna (`TunedThresholdClassifierCV` / pliegues internos) entre umbral por defecto (`0.500`) y umbral optimizado por costo (`0.660`), mostrando cómo cambian `Recall`, `Precision`, `F1` y costo medio por pliegue; declaración explícita de qué modelo y umbral quedaron **congelados** antes de evaluar `X_test`.
+AI4I 2020 no contiene dimensión temporal real ni historial longitudinal identificado por máquina. Por ello, no se ha demostrado seguimiento continuo ni extrapolación a otras plantas. Con el tiempo podrían aparecer data drift y concept drift debido a cambios de mantenimiento, lote, temperatura, desgaste o proceso. Los pesos lineales y el umbral `0.650` podrían descalibrarse y aumentar tanto las falsas alarmas como las fallas no detectadas.
 
+Tras el despliegue conviene vigilar distribuciones de entrada, tasa real de fallas, alertas emitidas, precision, recall, F1, PR-AUC y costo por subgrupo. La recalibración del umbral debe basarse en datos recientes y confirmados. El reentrenamiento se justificaría ante deriva persistente, caída sostenida de métricas o cambios importantes del proceso. No debe ajustarse el umbral de forma repetida sobre el mismo conjunto de operación hasta lograr el resultado deseado.
 
+Como trabajo futuro se recomienda probar árboles o ensambles bajo validación cruzada anidada, calibrar probabilidades y realizar una evaluación temporal con historial por máquina. También sería útil incorporar datos de mantenimiento y condiciones ambientales.
 
----
+## 7. Conclusión y trazabilidad
 
-## 5. Evaluación final única en prueba (`X_test`) y análisis por subgrupos
+Sí se responde afirmativamente a la pregunta experimental: la regresión logística supera al `DummyClassifier`, cuya recall fue 0 y cuya PR-AUC fue aproximadamente 0.0339. El modelo final logró detectar 75% de las fallas en prueba y mejoró claramente el ranking y la discriminación. No obstante, su baja precisión limita su uso operativo directo.
 
-* **5.1. Desempeño global en el conjunto de prueba reservado (`n = 2,000`):**
-* *Parámetros a justificar:* Confirmación de que `X_test` (`2,000` instancias, `68` fallas reales) se evaluó **una única vez** sin reajustes posteriores; reporte exacto de `PR-AUC` (`0.2562`), `ROC-AUC` (`0.8440`), `Recall` (`0.5735`), `Precision` (`0.1749`), `F1` (`0.2680`), costo (`764.0`) y conteos completos (`TN = 1748`, `FP = 184`, `FN = 29`, `TP = 39`); discusión de la diferencia entre validación y prueba.
-
-
-
-> **[INSERTAR FIGURA 2: Panel compuesto de Evaluación Final en Prueba (`X_test`)]**
-> * *Qué debe mostrar la foto (3 subgráficos lado a lado para ahorrar espacio):*
-> 1. `outputs/figuras/matriz_confusion_test.png` (conteos absolutos `TN`, `FP`, `FN`, `TP`).
-> 2. `outputs/figuras/curva_precision_recall_test.png` (mostrando el punto operativo del umbral `0.660` y la línea base `0.034`).
-> 3. `outputs/figuras/curva_roc_test.png` (contrastando el `ROC-AUC = 0.8440` frente al `PR-AUC = 0.2562` para ilustrar el efecto del desbalance).
-> 
-> 
-> 
-> 
-
-* **5.2. Desglose por subgrupos operativos (`Type`: `L`, `M`, `H`):**
-* *Parámetros a justificar:* Por qué las métricas agregadas ocultan heterogeneidad; análisis de cómo `Type = L` (`n = 1,170`) concentra la mayoría de falsos positivos (`140` FP, `Precision = 0.1250`), mientras `Type = M` (`PR-AUC = 0.4622`) discrimina mejor y `Type = H` tiene muy pocas fallas en prueba (`5` casos), limitando la estabilidad estadística en ese estrato.
-
-
-
-> **[INSERTAR TABLA 2: Desempeño en Prueba (`X_test`) por Subgrupo `Type` (`L`, `M`, `H`)]**
-> * *Columnas obligatorias:* Subgrupo `Type` | `n` | Fallas reales | `PR-AUC` | `ROC-AUC` | `Recall` | `Precision` | `F1` | `TP / FN / FP`.
-> 
-> 
-
----
-
-## 6. Límites, ciclo de vida del modelo y respuesta final
-
-* **6.1. Limitación principal específica (argumentada):**
-* *Parámetros a justificar:* Ir más allá de generalidades; vincular concretamente:
-1. *Limitación operativa/de modelo:* Alta tasa de falsas alarmas (`Precision = 17.49%` en prueba, es decir, ~`82.5%` de las alertas son falsos positivos) y frontera lineal que no captura interacciones no lineales entre torque, velocidad, temperaturas y desgaste.
-2. *Limitación de datos/contexto:* Datos generados bajo una distribución fija sin dimensión temporal real ni historial por equipo.
-
-
-
-
-* **6.2. Qué le pasaría al modelo con el tiempo (Ciclo de vida y monitoreo post-despliegue):**
-* *Parámetros a justificar:*
-* *Degradación esperada:* Deriva de datos (*data drift* por desgaste de maquinaria, cambios de lote, temperatura ambiente o mantenimiento) y deriva de concepto (*concept drift* en la relación sensores–falla), lo que descalibraría el umbral `0.660` y aumentaría tanto falsos negativos como falsas alarmas.
-* *Plan mínimo de vigilancia y mantenimiento:* Monitoreo periódico de distribuciones de entrada (ej. desplazamientos en `Torque` o `Tool wear`), seguimiento de tasa de alertas generadas vs. fallas confirmadas (`Precision` y `Recall` operativos), criterios de recalibración de umbral y cuándo activar un reentrenamiento controlado.
-
-
-
-
-* **6.3. Lo que no se hizo y trabajo futuro:**
-* *Parámetros a justificar:* Modelos no lineales (ensambles de árboles / *gradient boosting*) bajo validación cruzada anidada, calibración formal de probabilidades y evaluación temporal real.
-
-
-* **6.4. Respuesta directa a la pregunta experimental y conclusión:**
-* *Parámetros a justificar:* Sí se supera de forma clara y reproducible al *baseline* trivial (`DummyClassifier`: `Recall = 0`, `PR-AUC ≈ 0.0339`), mejorando la detección de fallas, pero con precisión limitada (`17.49%`) y validez acotada descriptivamente al conjunto `AI4I 2020`.
-
-
-
----
-
-## 7. Resumen de reproducibilidad y trazabilidad del repositorio
-
-* *Parámetros a justificar:* Tabla o lista breve con: versión de Python y librerías (`requirements.txt`), semilla global (`SEED = 42`), SHA-256 de `data/ai4i2020.csv`, comando único de ejecución (`python -m src.experimentos`, `python -m src.diagnostico_y_umbral`, `python -m src.evaluacion_final`) y ubicación del registro completo (`outputs/experimentos.jsonl`).
-
----
-
-# ESTRUCTURA DEL REPOSITORIO REPRODUCIBLE
-
-```text
-proyecto-2-mantenimiento-predictivo/
-├── README.md                          # Instrucciones exactas de instalación, entorno, comandos y resumen de resultados
-├── requirements.txt                   # Versiones fijadas (numpy, pandas, scikit-learn, scipy, matplotlib)
-├── .gitignore                         # Ignora __pycache__, entornos virtuales (.venv) y archivos temporales
-├── data/
-│   └── ai4i2020.csv                   # Dataset original intacto (verificado con SHA-256 en config.py)
-├── notebooks/
-│   └── 01_exploracion_validacion_datos.ipynb  # Auditoría inicial, distribuciones, calidad de datos y análisis exploratorio
-├── src/
-│   ├── __init__.py
-│   ├── config.py                      # Semillas (SEED=42), rutas, columnas excluidas y función calcular_sha256()
-│   ├── pipeline.py                    # IQRWinsorizer sin fuga, ColumnTransformer, DummyClassifier y LogisticRegression
-│   ├── experimentos.py                # Partición 80/20 estratificada, StratifiedKFold, comparación pareada y log .jsonl
-│   ├── diagnostico_y_umbral.py        # Prueba de permutación, curva de aprendizaje y ajuste de umbral en validación
-│   └── evaluacion_final.py            # Evaluación única sobre X_test, desglose por Type y generación de figuras
-├── outputs/
-│   ├── experimentos.jsonl             # Registro auditado de todas las corridas, configuraciones y métricas por pliegue
-│   └── figuras/
-│       ├── curva_aprendizaje.png      # Figura 1 del informe
-│       ├── matriz_confusion_test.png  # Figura 2a del informe
-│       ├── curva_precision_recall_test.png  # Figura 2b del informe
-│       └── curva_roc_test.png         # Figura 2c del informe
-└── informe/
-    └── informe_final.pdf              # Documento final (máx. 5 páginas)
-
-```
-
-### Detalle clave para el `README.md` del repositorio
-
-1. **Propósito y alcance:** Qué pregunta responde el proyecto y sobre qué datos (`AI4I 2020` + su hash SHA-256).
-2. **Requisitos e instalación:** `python -m venv .venv` y `pip install -r requirements.txt`.
-3. **Orden de ejecución reproducible:**
-* Paso 1: `python -m src.experimentos` (validación cruzada y ablación de winsorización).
-* Paso 2: `python -m src.diagnostico_y_umbral` (permutación, curva de aprendizaje y selección de umbral).
-* Paso 3: `python -m src.evaluacion_final` (evaluación única en prueba y exportación de figuras).
-
-
-4. **Trazabilidad:** Explicación de cómo leer `outputs/experimentos.jsonl` para verificar cada experimento sin reejecutar.
+La semilla global fue 42, la partición fue estratificada 80/20 y la validación fue estratificada con cinco pliegues. Las configuraciones, métricas por pliegue y resultados de prueba están registrados en `outputs/experimentos.jsonl`. Las figuras están en `outputs/figuras/`; el pipeline, la configuración y los scripts se encuentran en `src/`. El estudio describe el comportamiento predictivo de AI4I 2020 bajo el protocolo aplicado, sin atribuir causalidad ni asegurar generalización automática.
