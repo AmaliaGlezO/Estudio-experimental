@@ -1,58 +1,161 @@
-# [Nombre del Repositorio — p. ej., ai4i-fault-prediction-experiments]
+# Proyecto 2 — Predicción experimental de fallas industriales
 
-Estudio experimental de modelación y evaluación para **[descripción breve del problema, p. ej., la detección temprana de fallas en sistemas de producción a partir de variables operativas y de sensores]**, desarrollado bajo los criterios metodológicos de evaluación y validación experimental (**C7**).
+Estudio experimental de modelación y evaluación para la detección de fallas en maquinaria a partir de variables operativas y del tipo de producto. El proyecto se desarrolla con la base `AI4I 2020 Predictive Maintenance Dataset`, disponible en `data/ai4i2020.csv`, y sigue los criterios metodológicos de diseño experimental establecidos en la conferencia C7.
 
-## 1. Formulación del Problema y Alcance
+## 1. Pregunta experimental
 
-* **Objetivo:** [Explicar qué se busca predecir o clasificar y para qué decisión práctica sirve.]
-* **Unidad de análisis:** [Definir qué representa cada fila y qué constituye una instancia/caso nuevo.]
-* **Variable objetivo:** [Nombre de la variable target, tipo de tarea y definiciones de clases o valores.]
-* **Disponibilidad de información y prevención de fuga (*data leakage*):** [Especificar qué variables están disponibles al momento de la predicción y cuáles deben excluirse.]
-* **Alcance del estudio:** Estudio de alcance **específico** sobre **[nombre del dataset / fuente, p. ej., AI4I 2020 Predictive Maintenance Dataset]**; las conclusiones aplican a este dominio y partición experimental, sin extrapolarse automáticamente a otros entornos sin validación adicional.
+**Problema:** Estimar si una máquina presentará una falla a partir de variables disponibles antes de que la falla sea conocida.
 
-## 2. Baselines de Referencia
+**Pregunta concreta:** ¿Puede un modelo de clasificación superar la precisión de una estrategia trivial al detectar máquinas que presentarán la clase `Machine failure = 1`, utilizando el tipo de producto y variables operativas como temperatura, velocidad, torque y desgaste?
 
-Antes de evaluar modelos más complejos, se establecen líneas base para cuantificar la ganancia real:
+* **Unidad de análisis:** cada fila representa una observación individual de operación de una máquina.
+* **Tarea:** clasificación binaria.
+* **Variable objetivo:** `Machine failure`, donde `0` indica ausencia de falla y `1` indica presencia de falla.
+* **Población y alcance:** los resultados son válidos para la distribución representada por el conjunto AI4I 2020. No se puede afirmar causalidad ni extrapolar automáticamente a cualquier máquina o proceso industrial real sin nuevos datos y validación.
+* **Variables predictoras iniciales:** `Type`, temperatura del aire, temperatura del proceso, velocidad rotacional, torque y desgaste de herramienta.
 
-1. **Baseline trivial:** `[DummyClassifier / DummyRegressor]` (estrategia mayoritaria, estratificada o media/mediana).
-2. **Baseline simple / razonable:** [Modelo interpretable o de baja complejidad, p. ej., Regresión Logística o árbol poco profundo con preprocesamiento mínimo].
-3. **Referencia del dominio (si aplica):** [Regla operativa o umbral estándar del problema].
+### Prevención de fuga de datos
 
-## 3. Diseño Experimental y Validación
+Antes de dividir y ajustar los modelos se excluirán:
 
-* **Principios experimentales:** Aleatorización con semillas fijas explícitas (`SEED = [42]`), replicación en múltiples particiones y control de condiciones entre modelos.
-* **Esquema de partición:** [`StratifiedKFold` / `RepeatedStratifiedKFold` / `GroupKFold` / `TimeSeriesSplit`], justificado por [desbalance de clases / agrupación por entidad / orden temporal].
-* **Encapsulamiento y validación anidada:** Todo ajuste de imputación, escalado, codificación o selección de características vive dentro de un `Pipeline` por pliegue. Cuando se seleccionan hiperparámetros o candidatos, se emplea validación cruzada anidada para evitar sesgo optimista.
-* **Exploración y validación de datos:** Antes del modelado se realizará una auditoría reproducible del conjunto `data/ai4i2020.csv`. Se comprobarán dimensiones, tipos inferidos, nombres de variables, valores ausentes, duplicados exactos e duplicados de identificadores, cardinalidad, valores negativos o fuera de rango, infinitos, inconsistencias categóricas y rangos físicos plausibles. También se documentará la distribución de `Machine failure`, que presenta aproximadamente un 3.39% de fallas, y se visualizarán las distribuciones de las variables operativas mediante histogramas y boxplots.
-  * **Detección de valores atípicos:** Se calcularán límites mediante IQR y se compararán, sin eliminar filas de forma automática, las variantes con datos conservados y winsorizados. Los límites IQR se aprenderán únicamente con el conjunto de entrenamiento de cada partición o pliegue; no se usarán estadísticas de prueba ni validación.
-  * **Diagnóstico de faltantes:** Se medirán conteos y porcentajes de ausencias por variable y se analizarán asociaciones entre la ausencia, `Machine failure`, `Type` y las variables operativas. Debido a que el CSV real no contiene valores nulos, estos análisis servirán para verificar el mecanismo observado y para definir una estrategia preventiva; no se afirmará MCAR, MAR o MNAR sin evidencia empírica.
-  * **Tratamiento preventivo:** Los datos numéricos se imputarán mediante mediana y se añadirán indicadores de ausencia; las categorías ausentes se representarán con `Missing` y `Type` se codificará mediante one-hot encoding. Todos los ajustes estarán dentro de un `Pipeline` y `ColumnTransformer`, ajustándose solo con los datos de entrenamiento.
-  * **Consistencia física y ruido:** Se comprobarán relaciones básicas, como temperaturas negativas o proceso inferior al aire, velocidad o torque negativos y desgaste negativo. Los valores atípicos se mantendrán si representan condiciones operativas plausibles y pueden ser señales de falla; solo se corregirán o excluirán los casos con una inconsistencia demostrable.
-  * **Prevención de fuga:** Antes de dividir los datos se excluirán `UDI` y `Product ID` como identificadores, junto con `TWF`, `HDF`, `PWF`, `OSF` y `RNF` por revelar directamente los modos de falla asociados con `Machine failure`.
-  * **Entregables de exploración:** El notebook `notebooks/01_exploracion_validacion_datos.ipynb` conserva tablas de calidad por variable, porcentajes de clase, conteo de atípicos, gráficos de distribución y registros de las decisiones tomadas. Los hallazgos se separarán entre hechos observados y hipótesis.
+* `UDI` y `Product ID`: identificadores o columnas potenciales de memorización sin valor operativo generalizable.
+* `TWF`, `HDF`, `PWF`, `OSF` y `RNF`: son modos específicos de falla asociados directamente con el resultado. Utilizarlos introduciría fuga de información, porque en el conjunto indican o representan información posterior al evento que se intenta predecir.
 
-## 4. Métricas, Umbral y Comparación Estadística
+## 2. Baseline
 
-* **Métrica principal y costo de error:** [Definir la métrica principal — p. ej., F1, PR-AUC, recall o costo esperado — y explicar el trade-off entre falsos negativos y falsos positivos en el dominio.]
-* **Ajuste de umbral:** [Indicar si se optimiza el umbral de decisión en validación y bajo qué criterio.]
-* **Métricas complementarias y subgrupos:** [Reportar métricas secundarias, matriz de confusión y desempeño desagregado por subgrupos relevantes.]
-* **Pruebas estadísticas pareadas:** Comparación de modelos sobre los mismos pliegues mediante la prueba $t$ corregida de Nadeau y Bengio (junto con intervalos de confianza) y control de comparaciones múltiples (Holm / Bonferroni).
+Se utilizarán dos referencias:
 
-## 5. Estudio de Ablación y Selección Final
+1. **Baseline trivial:** `DummyClassifier(strategy="most_frequent")`.
 
-* **Estudio de ablación:** Retiro o sustitución sistemática de un componente a la vez ([grupos de variables, pasos de preprocesamiento o transformaciones]), reentrenando bajo el mismo protocolo para medir la caída marginal y su variabilidad.
-* **Criterios de selección del modelo final:** Decisión multicriterio balanceando rendimiento estadístico, parsimonia (p. ej., regla de un error estándar), costo computacional, interpretabilidad y mantenibilidad.
+   * Siempre predice la clase mayoritaria.
+   * Es adecuado porque cuantifica el desempeño mínimo que obtendría un modelo que no aprende patrones.
+   * Permite demostrar si un modelo real aporta valor frente a simplemente predecir que no ocurrirá una falla.
 
-## 6. Estructura del Repositorio
+2. **Baseline simple:** regresión logística con escalado robusto y preprocesamiento dentro de un `Pipeline`.
+
+   * Es interpretable y presenta baja complejidad.
+   * Permite comparar una estrategia aprendida con el piso trivial.
+   * Puede configurarse con `class_weight="balanced"` para dar mayor importancia a la clase minoritaria durante el entrenamiento.
+
+La inclusión de ambos baselines separa el piso trivial de un modelo lineal razonable y evita confundir la ausencia de aprendizaje con una mejora predictiva real.
+
+## 3. Esquema de partición
+
+Se utilizará una partición reproducible:
+
+* Semilla fija: `SEED = 42`.
+* 80% entrenamiento y 20% prueba mediante `train_test_split` estratificado.
+* Validación cruzada estratificada con cinco pliegues sobre el conjunto de entrenamiento.
+* Opcionalmente, varias semillas de partición en análisis de sensibilidad.
+
+La estratificación es apropiada porque aproximadamente el 3.39% de las observaciones corresponde a fallas y el resto no. Una partición aleatoria sin estratificar podría dejar poca representación de la clase positiva en algún conjunto.
+
+No se conoce una estructura temporal ni un identificador explícito de máquina física que permita una partición por tiempo o por entidad. Por ello, `StratifiedKFold` es el esquema apropiado para los datos disponibles. Si se incorpora después una variable de máquina o de tiempo, deberá reconsiderse el uso de `GroupKFold` o `TimeSeriesSplit`.
+
+### Prevención de fuga dentro de la partición
+
+El conjunto de prueba permanecerá reservado hasta una evaluación final. Todos los ajustes se realizarán dentro de los pliegues de validación:
+
+* Imputación por mediana para variables numéricas.
+* Indicadores binarios de ausencia.
+* Codificación one-hot de `Type`.
+* Winsorización IQR antes del escalado y robusta frente a extremos.
+* `RobustScaler` después de la winsorización.
+* Codificación e imputación ajustadas únicamente con el entrenamiento de cada pliegue.
+
+No se utilizarán estadísticas del conjunto de prueba para calcular límites IQR, medianas, escalas ni categorías. Si se ajustan hiperparámetros o el umbral, se utilizará validación interna; no se optimizarán directamente sobre el conjunto de prueba.
+
+## 4. Métricas
+
+La métrica principal será **PR-AUC**. Se utilizarán como métricas complementarias:
+
+* Recall de la clase positiva.
+* Precision de la clase positiva.
+* F1.
+* ROC-AUC.
+* Matriz de confusión.
+* Curvas Precision-Recall y ROC.
+
+Se conservará también el recall y el F1 por pliegue para reportar media y desviación estándar. En el análisis de estabilidad se compararán varias particiones o semillas y se informará la variabilidad.
+
+### Umbral de decisión
+
+El umbral inicial será 0.5. Como umbral alternativo se podrá seleccionar una configuración dentro de la validación que cumpla un criterio predefinido. Por ejemplo:
+
+* Maximizar F1 sujeto a un recall mínimo, si el objetivo operacional requiere detectar al menos el 70% de las fallas.
+* Minimizar falsos negativos cuando el costo de no detectar una falla sea mayor que el costo de una inspección adicional.
+
+El criterio exacto deberá fijarse antes de evaluar el conjunto de prueba. La selección del umbral no debe basarse en ajustar repetidamente el 20% reservado para prueba.
+
+## 5. Justificación
+
+La métrica principal no será accuracy. Con aproximadamente el 96.61% de registros normales, un modelo podría alcanzar una exactitud alta y aun así no detectar fallas.
+
+PR-AUC es apropiada porque mide la capacidad de distinguir fallas en una distribución fuertemente desbalanceada. El recall cuantifica cuántas fallas reales se detectan, mientras que la precisión indica cuántas alarmas positivas son realmente fallas. F1 resume el equilibrio entre ambas medidas.
+
+ROC-AUC se reportará como métrica complementaria, aunque puede parecer optimista en presencia de desbalance porque considera correctamente también las muchas observaciones negativas. La matriz de confusión permite interpretar directamente los costos de falsos negativos y falsos positivos.
+
+La validación estratificada es apropiada por el desbalance de la variable objetivo y mantiene una proporción representativa de fallas en cada pliegue. La partición fija permite comparar modelos bajo las mismas condiciones; las repeticiones con varias semillas permiten evaluar si los resultados dependen de una partición favorable.
+
+El pipeline evita que la imputación, winsorización, escalado y codificación aprendan información de prueba o validación. Este diseño reduce el sesgo optimista y permite una comparación justa entre el baseline trivial, la regresión logística y otros modelos posteriores.
+
+## 6. Estrategia de selección y estabilidad
+
+El modelo se seleccionará según criterios establecidos antes de mirar el conjunto de prueba:
+
+* Mayor PR-AUC media en validación cruzada.
+* Recall mínimo compatible con el objetivo del proyecto.
+* Diferencia limitada frente al F1 y la estabilidad entre pliegues.
+* Parsimonia y capacidad de interpretación.
+
+Los resultados se reportarán como media ± desviación estándar en validación y como única evaluación final en prueba. No se interpretarán los coeficientes como relaciones causales.
+
+## 7. Exploración y validación de datos
+
+El notebook `notebooks/01_exploracion_validacion_datos.ipynb` contiene la auditoría previa al modelado:
+
+* Trazabilidad del archivo mediante SHA-256.
+* Dimensiones, tipos inferidos y nombres de variables.
+* Conteo y proporción de valores nulos.
+* Valores duplicados exactos y duplicados de identificadores.
+* Cardinalidad y categorías inconsistentes.
+* Infinitos, negativos y valores fuera de rangos físicos plausibles.
+* Distribución de `Machine failure` y variables operativas.
+* Histogramas y boxplots.
+* Conteo de atípicos mediante IQR.
+* Comparación entre conservar atípicos y aplicar winsorización.
+* Consistencia entre temperaturas, velocidad, torque y desgaste.
+* Exclusión documentada de identificadores y columnas relacionadas directamente con la etiqueta.
+
+Debido a que el CSV real no contiene valores nulos observables, no se afirmará que existe un mecanismo MCAR, MAR o MNAR sin evidencia adicional. Se implementará una estrategia preventiva dentro del pipeline para que el experimento pueda manejar ausencias si aparecen en datos futuros.
+
+Los atípicos se conservarán cuando representen condiciones físicas plausibles y puedan ser señales de falla. Solo se corregirán o eliminarán registros con inconsistencias demostrables. Los límites IQR se aprenderán exclusivamente con los datos de entrenamiento de cada partición o pliegue.
+
+## 8. Entregables experimentales
+
+El repositorio debe registrar:
+
+* Configuración de particiones y semillas.
+* Pipeline completo de preprocesamiento.
+* Métricas por pliegue y resultados agregados.
+* Resultados del baseline y del modelo principal.
+* Umbral seleccionado y justificación operacional.
+* Matriz de confusión y curvas de evaluación.
+* Estudio de sensibilidad a atípicos y semillas.
+* Resultado final único sobre el conjunto de prueba.
+
+## 9. Conclusión metodológica
+
+El diseño permite medir si existe una mejora real respecto al baseline y reduce el riesgo de fuga de datos, sesgo optimista y sobreajuste a una sola partición. Las conclusiones se limitarán al conjunto AI4I 2020 y al esquema experimental definido, sin interpretación causal ni generalización automática a otros entornos industriales.
+
+## 10. Estructura del Repositorio
 
 ```text
 .
-├── data/                  # Datos de entrada (o instrucciones/scripts para obtenerlos)
-├── notebooks/             # Exploración, validación de datos y análisis de resultados
-├── src/                   # Código modular: preprocesamiento, modelos, evaluación y ablación
-├── outputs/
-│   ├── experimentos.jsonl # Registro de corridas, métricas, configuraciones y pruebas fallidas
-│   └── figuras/           # Curvas de aprendizaje, matrices de confusión y gráficos de ablación
-├── requirements.txt       # Dependencias y versiones fijadas
+├── data/                  # Datos de entrada
+├── notebooks/             # Exploración y validación de datos
+├── src/                   # Código modular y modelado
+├── outputs/               # Métricas, registros y figuras
+├── requirements.txt       # Dependencias
 └── README.md
 ```
